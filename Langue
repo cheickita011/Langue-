@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lingua : apprends l’anglais</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f8;--card:#fff;--ink:#14213d;--muted:#5d6b82;--line:#d5deea;--accent:#ffb400;--ok:#2e9e5b;--ko:#d64545}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1626;--card:#17233a;--ink:#eaf0fa;--muted:#9fb0c9;--line:#2a3a56}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Nunito,system-ui,sans-serif}
+#app{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:Fredoka,system-ui,sans-serif;font-weight:600;margin:0}
+h1{font-size:34px}
+h2{font-size:24px;margin-bottom:12px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+input{width:100%;padding:14px;margin:6px 0;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--card);color:var(--ink)}
+button{font:700 17px Nunito,system-ui,sans-serif;cursor:pointer;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:14px 16px;width:100%;text-align:left}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.main{background:var(--accent);border-color:var(--accent);color:#14213d;text-align:center;margin-top:10px}
+button.link{background:none;border:none;width:auto;padding:6px;color:var(--muted);font-weight:400;text-decoration:underline}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.stats{display:flex;gap:10px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:700}
+.lesson{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.lesson.done{border-color:var(--ok)}
+.bar{height:10px;background:var(--line);border-radius:99px;margin:6px 0 22px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.opt{margin-bottom:10px}
+.opt.ok{border-color:var(--ok);background:rgba(46,158,91,.15)}
+.opt.ko{border-color:var(--ko);background:rgba(214,69,69,.15)}
+.msg{margin:10px 0;color:var(--ko);font-weight:700}
+.fb{margin-top:14px;font-weight:700}
+.big{font:600 56px Fredoka,system-ui,sans-serif;color:var(--accent);text-align:center;margin:10px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = 'https://avukklumnhakbgheinec.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_vGesVmXC8zI8YBaC2E83dA_uUjvvqGM';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById('app');
+let user = null, profile = { xp: 0, streak: 0 };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function authView(msg) {
+  app.innerHTML = `
+    <h1>Lingua</h1>
+    <p class="muted">Apprends l’anglais en quelques minutes par jour.</p>
+    <form class="card" id="f">
+      <input id="email" type="email" placeholder="Adresse e-mail" autocomplete="email" required>
+      <input id="pass" type="password" placeholder="Mot de passe (6 caractères minimum)" autocomplete="current-password" minlength="6" required>
+      <div class="msg" id="msg">${esc(msg || '')}</div>
+      <button class="main" type="submit">Se connecter</button>
+      <button class="main" type="button" id="signup" style="background:none;border-color:var(--line)">Créer un compte</button>
+    </form>`;
+  const get = () => [document.getElementById('email').value.trim(), document.getElementById('pass').value];
+  const say = t => document.getElementById('msg').textContent = t;
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const [email, password] = get();
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) return say('Connexion impossible : vérifie ton e-mail et ton mot de passe.');
+    user = data.user; home();
+  };
+  document.getElementById('signup').onclick = async () => {
+    const [email, password] = get();
+    if (!email || password.length < 6) return say('Entre un e-mail et un mot de passe de 6 caractères minimum.');
+    const { data, error } = await db.auth.signUp({ email, password });
+    if (error) return say('Création impossible : ' + error.message);
+    if (data.session) { user = data.user; home(); }
+    else say('Compte créé. Confirme ton adresse e-mail, puis connecte-toi.');
+  };
+}
+
+async function home() {
+  app.innerHTML = '<p class="muted">Chargement…</p>';
+  const [p, l, pr] = await Promise.all([
+    db.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+    db.from('lessons').select('*').eq('language', 'anglais').order('position'),
+    db.from('lesson_progress').select('lesson_id').eq('user_id', user.id)
+  ]);
+  if (p.data) profile = p.data;
+  const done = new Set((pr.data || []).map(r => r.lesson_id));
+  const lessons = l.data || [];
+  app.innerHTML = `
+    <div class="top">
+      <h1>Lingua</h1>
+      <div class="stats"><span class="pill">⭐ ${profile.xp} XP</span><span class="pill">🔥 ${profile.streak}</span></div>
+    </div>
+    <h2>Anglais</h2>
+    <div id="list">${lessons.length ? '' : '<p class="muted">Aucune leçon pour le moment. Ajoute-en dans Supabase.</p>'}</div>
+    <button class="link" id="out">Se déconnecter</button>`;
+  const list = document.getElementById('list');
+  lessons.forEach(ls => {
+    const b = document.createElement('button');
+    b.className = 'lesson' + (done.has(ls.id) ? ' done' : '');
+    b.innerHTML = `<span>${esc(ls.title)}</span><span>${done.has(ls.id) ? '✓' : 'Commencer'}</span>`;
+    b.onclick = () => startLesson(ls);
+    list.appendChild(b);
+  });
+  document.getElementById('out').onclick = async () => { await db.auth.signOut(); user = null; authView(); };
+}
+
+async function startLesson(ls) {
+  const { data } = await db.from('exercises').select('*').eq('lesson_id', ls.id).order('id');
+  if (!data || !data.length) { alert('Cette leçon n’a pas encore d’exercices.'); return; }
+  question(ls, data, 0, 0);
+}
+
+function question(ls, ex, i, score) {
+  const q = ex[i];
+  app.innerHTML = `
+    <div class="top"><button class="link" id="quit">Quitter</button><span class="muted">${i + 1} / ${ex.length}</span></div>
+    <div class="bar"><i style="width:${(i / ex.length) * 100}%"></i></div>
+    <h2>${esc(q.question)}</h2>
+    <div id="opts"></div>
+    <div class="fb" id="fb"></div>
+    <button class="main" id="next" style="display:none">Continuer</button>`;
+  document.getElementById('quit').onclick = home;
+  const box = document.getElementById('opts');
+  (q.options || []).forEach(o => {
+    const b = document.createElement('button');
+    b.className = 'opt';
+    b.textContent = o;
+    b.onclick = () => {
+      const good = o === q.answer;
+      box.querySelectorAll('button').forEach(x => { x.disabled = true; if (x.textContent === q.answer) x.classList.add('ok'); });
+      if (!good) b.classList.add('ko');
+      const fb = document.getElementById('fb');
+      fb.style.color = good ? 'var(--ok)' : 'var(--ko)';
+      fb.textContent = good ? 'Bonne réponse !' : 'La bonne réponse : ' + q.answer;
+      const n = document.getElementById('next');
+      n.style.display = 'block';
+      n.focus();
+      n.onclick = () => (i + 1 < ex.length) ? question(ls, ex, i + 1, score + (good ? 1 : 0)) : finish(ls, ex.length, score + (good ? 1 : 0));
+    };
+    box.appendChild(b);
+  });
+}
+
+async function finish(ls, total, score) {
+  let gained = 0;
+  const { error } = await db.from('lesson_progress').insert({ user_id: user.id, lesson_id: ls.id });
+  if (!error) gained = score * 10;
+  const today = new Date().toLocaleDateString('en-CA');
+  const yest = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+  let streak = profile.streak || 0;
+  if (profile.last_active !== today) streak = (profile.last_active === yest) ? streak + 1 : 1;
+  const upd = { xp: (profile.xp || 0) + gained, streak, last_active: today };
+  const r = await db.from('profiles').update(upd).eq('id', user.id);
+  if (!r.error) Object.assign(profile, upd);
+  app.innerHTML = `
+    <h2 style="text-align:center">Leçon terminée</h2>
+    <div class="big">${score} / ${total}</div>
+    <p style="text-align:center">${gained ? '+' + gained + ' XP gagnés !' : 'Leçon déjà réussie : pas de nouveaux XP.'}</p>
+    <p style="text-align:center" class="muted">Série : ${streak} jour${streak > 1 ? 's' : ''}</p>
+    <button class="main" id="back">Retour aux leçons</button>`;
+  document.getElementById('back').onclick = home;
+}
+
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (data.session) { user = data.session.user; home(); } else authView();
+})();
+</script>
+</body>
+</html>
