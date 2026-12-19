@@ -170,6 +170,15 @@ async function finish(ls, total, score) {
   const { data } = await db.auth.getSession();
   if (data.session) { user = data.session.user; home(); } else authView();
 })();
+async function startLesson(ls) {
+  const { data } = await db.from('exercises').select('*').eq('lesson_id', ls.id).order('id');
+  if (!data || !data.length) { alert('Cette leçon n’a pas encore d’exercices.'); return; }
+  const go = () => question(ls, data, 0, 0, data.length, new Set());
+  if (!ls.intro) return go();
+  app.innerHTML = `<div class="top"><button class="link" id="quit">Retour</button></div><h2>${esc(ls.title)}</h2><div class="card" style="white-space:pre-line">${esc(ls.intro)}</div><button class="main" id="go">Commencer les exercices</button>`;
+  $('quit').onclick = home;
+  $('go').onclick = go;
+}
 </script>
 </body>
 </html>
