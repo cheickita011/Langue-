@@ -66,7 +66,7 @@ async function load() {
   clearTimeout(timer);
   const my = ++seq, v = $('view');
   v.innerHTML = '<p class="muted">Chargement…</p>';
-  const { data, error } = await db.functions.invoke('foot-data', { body: { competition: comp, kind: tab } });
+  const { data, error } = await db.functions.invoke('smooth-action', { body: { competition: comp, kind: tab } });
   if (my !== seq) return;
   if (error || !data || data.error) { v.innerHTML = `<p class="msg">${esc((data && data.error) || 'Impossible de charger les données. Réessaie.')}</p>`; return; }
   tab === 'matches' ? drawMatches(data.data.matches || []) : drawTable(data.data.standings || []);
